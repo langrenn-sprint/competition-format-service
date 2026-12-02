@@ -535,6 +535,10 @@ async def test_update_competition_format_interval_start(
         ),
     )
     mocker.patch(
+        "app.adapters.competition_formats_adapter.CompetitionFormatsAdapter.get_competition_formats_by_name",
+        return_value=[],
+    )
+    mocker.patch(
         "app.adapters.competition_formats_adapter.CompetitionFormatsAdapter.update_competition_format",
         return_value=competition_format_interval_start["id"],
     )
@@ -570,6 +574,10 @@ async def test_update_competition_format_individual_sprint(
         return_value=TypeAdapter(CompetitionFormatUnion).validate_python(
             competition_format_individual_sprint
         ),
+    )
+    mocker.patch(
+        "app.adapters.competition_formats_adapter.CompetitionFormatsAdapter.get_competition_formats_by_name",
+        return_value=[],
     )
     mocker.patch(
         "app.adapters.competition_formats_adapter.CompetitionFormatsAdapter.update_competition_format",
@@ -1423,3 +1431,110 @@ async def test_delete_competition_format_not_found(
         f"/competition-formats/{competition_format_id}", headers=headers
     )
     assert resp.status_code == HTTPStatus.NOT_FOUND
+
+
+@pytest.mark.integration
+async def test_update_competition_format_name_used_by_other_format(
+    client: TestClient,
+    mocker: MockFixture,
+    token: MockFixture,
+    competition_format_individual_sprint: dict,
+) -> None:
+    """Should return 400 Bad Request: names must be unique."""
+    competition_format_id = "290e70d5-0933-4af0-bb53-1d705ba7eb95"
+    old = deepcopy(competition_format_individual_sprint)
+    old["id"] = competition_format_id
+    other = deepcopy(competition_format_individual_sprint)
+    other["id"] = str(uuid.uuid4())
+    other["name"] = "Sprint kompakt"
+    mocker.patch(
+        "app.adapters.competition_formats_adapter.CompetitionFormatsAdapter.get_competition_format_by_id",
+        return_value=TypeAdapter(CompetitionFormatUnion).validate_python(old),
+    )
+    mocker.patch(
+        "app.adapters.competition_formats_adapter.CompetitionFormatsAdapter.get_competition_formats_by_name",
+        return_value=[TypeAdapter(CompetitionFormatUnion).validate_python(other)],
+    )
+    update = mocker.patch(
+        "app.adapters.competition_formats_adapter.CompetitionFormatsAdapter.update_competition_format",
+    )
+
+    headers = {
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {token}",
+    }
+    request_body = deepcopy(old)
+    request_body["name"] = "Sprint kompakt"
+
+    resp = client.put(
+        f"/competition-formats/{competition_format_id}",
+        headers=headers,
+        json=request_body,
+    )
+    assert resp.status_code == HTTPStatus.BAD_REQUEST
+    assert "already exist" in resp.json()["detail"]
+    update.assert_not_called()
+
+
+@pytest.mark.integration
+async def test_update_competition_format_keeps_its_name(
+    client: TestClient,
+    mocker: MockFixture,
+    token: MockFixture,
+    competition_format_individual_sprint: dict,
+) -> None:
+    """Should return 204 No Content without looking up the unchanged name."""
+    competition_format_id = "290e70d5-0933-4af0-bb53-1d705ba7eb95"
+    old = deepcopy(competition_format_individual_sprint)
+    old["id"] = competition_format_id
+    mocker.patch(
+        "app.adapters.competition_formats_adapter.CompetitionFormatsAdapter.get_competition_format_by_id",
+        return_value=TypeAdapter(CompetitionFormatUnion).validate_python(old),
+    )
+    by_name = mocker.patch(
+        "app.adapters.competition_formats_adapter.CompetitionFormatsAdapter.get_competition_formats_by_name",
+    )
+    mocker.patch(
+        "app.adapters.competition_formats_adapter.CompetitionFormatsAdapter.update_competition_format",
+        return_value=competition_format_id,
+    )
+
+    headers = {
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {token}",
+    }
+    request_body = deepcopy(old)
+    request_body["time_between_heats"] = "00:03:00"
+
+    resp = client.put(
+        f"/competition-formats/{competition_format_id}",
+        headers=headers,
+        json=request_body,
+    )
+    assert resp.status_code == HTTPStatus.NO_CONTENT
+    by_name.assert_not_called()
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("name", ["", "   "])
+async def test_create_competition_format_empty_name(
+    client: TestClient,
+    mocker: MockFixture,
+    token: MockFixture,
+    competition_format_individual_sprint: dict,
+    name: str,
+) -> None:
+    """Should return 422 Unprocessable Entity: a format must have a name."""
+    create = mocker.patch(
+        "app.adapters.competition_formats_adapter.CompetitionFormatsAdapter.create_competition_format",
+    )
+    headers = {
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {token}",
+    }
+    request_body = deepcopy(competition_format_individual_sprint)
+    request_body["name"] = name
+
+    resp = client.post("/competition-formats", headers=headers, json=request_body)
+    assert resp.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
+    create.assert_not_called()

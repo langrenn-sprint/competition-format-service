@@ -102,6 +102,19 @@ class CompetitionFormatsService:
             if competition_format.id != old_competition_format.id:
                 msg = "Cannot change id for competition_format."
                 raise IllegalValueError(msg) from None
+            # A new name must not be in use by another format:
+            if competition_format.name != old_competition_format.name:
+                _competition_formats = (
+                    await CompetitionFormatsAdapter.get_competition_formats_by_name(
+                        competition_format.name
+                    )
+                )
+                if any(c.id != competition_format_id for c in _competition_formats):
+                    msg = (
+                        f"Competition-format with name {competition_format.name} "
+                        "already exist."
+                    )
+                    raise CompetitionFormatAlreadyExistError(msg) from None
             # Sort the race_configs:
             if isinstance(competition_format, IndividualSprintFormat):
                 competition_format.race_config_non_ranked.sort(
