@@ -329,6 +329,8 @@ async def test_get_competition_format_by_name_individual_sprint(
     assert response.status_code == HTTPStatus.OK
     assert "application/json" in response.headers["Content-Type"]
     assert type(competition_format_individual_sprint) is dict
+    # Exact match: not "Individual Sprint Multiple Finals 1" and "... 2" too.
+    assert len(body) == 1
     assert body[0]["id"]
     assert body[0]["name"] == competition_format_individual_sprint["name"]
     assert (
@@ -473,6 +475,37 @@ async def test_update_competition_format_individual_sprint(
         ]
         for i in range(len(updated_competition_format["race_config_ranked"]) - 1)
     )
+
+
+@pytest.mark.contract
+@pytest.mark.asyncio
+async def test_update_competition_format_name_used_by_other_format(
+    http_service: Any, token: MockFixture
+) -> None:
+    """Should return 400 Bad Request: names must be unique."""
+    url = f"{http_service}/competition-formats"
+    headers = {
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {token}",
+    }
+
+    async with AsyncClient() as client:
+        response = await client.get(url)
+        competition_formats = [
+            c for c in response.json() if c["datatype"] == "individual_sprint"
+        ]
+        assert len(competition_formats) > 1  # several formats of one datatype
+        request_body = competition_formats[0]
+        request_body["name"] = competition_formats[1]["name"]
+
+        response = await client.put(
+            f"{url}/{request_body['id']}", headers=headers, json=request_body
+        )
+        assert response.status_code == HTTPStatus.BAD_REQUEST
+
+        query_param = f"name={quote(competition_formats[1]['name'])}"
+        response = await client.get(f"{url}?{query_param}")
+        assert len(response.json()) == 1
 
 
 @pytest.mark.contract

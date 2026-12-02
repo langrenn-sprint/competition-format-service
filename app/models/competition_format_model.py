@@ -5,7 +5,7 @@ from datetime import timedelta
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
-from pydantic import BaseModel, ConfigDict, Field, PlainSerializer
+from pydantic import BaseModel, ConfigDict, Field, PlainSerializer, StringConstraints
 
 
 def serialize_timedelta(value: timedelta) -> str:
@@ -31,7 +31,9 @@ class CompetitionFormat(BaseModel, ABC):
     )
 
     id: UUID = Field(default_factory=uuid4)
-    name: str
+    # The name tells formats of the same datatype apart, and must be unique.
+    # Code branches on datatype, never on name:
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
     start_procedure: str
     starting_order: str
     max_no_of_contestants_in_raceclass: Annotated[int, Field(gt=0)]

@@ -59,10 +59,14 @@ class CompetitionFormatsAdapter:
     async def get_competition_formats_by_name(
         cls: Any, competition_format_name: str
     ) -> list[CompetitionFormatUnion]:  # pragma: no cover
-        """Get competition_format by name function."""
-        query = {"$regex": f".*{competition_format_name}.*", "$options": "i"}
-        logger.debug(f"Query: {query}.")
-        cursor = cls.database.competition_formats_collection.find({"name": query})
+        """Get the competition_formats with exactly this name.
+
+        Names tell formats of the same datatype apart, and events refer to
+        their format by name, so the match must be exact.
+        """
+        cursor = cls.database.competition_formats_collection.find(
+            {"name": competition_format_name}
+        )
         return [
             TypeAdapter(CompetitionFormatUnion).validate_python(competition_format)
             for competition_format in await cursor.to_list(None)

@@ -113,6 +113,8 @@ async def put(
         await CompetitionFormatsService.update_competition_format(
             competition_format_id, competition_format
         )
+    except CompetitionFormatAlreadyExistError as e:
+        raise HTTPException(status_code=HTTPStatus.BAD_REQUEST, detail=str(e)) from e
     except (ValidationError, IllegalValueError) as e:
         raise HTTPException(
             status_code=HTTPStatus.UNPROCESSABLE_ENTITY, detail=str(e)
