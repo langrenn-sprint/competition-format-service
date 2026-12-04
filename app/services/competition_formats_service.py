@@ -115,6 +115,10 @@ class CompetitionFormatsService:
                         "already exist."
                     )
                     raise CompetitionFormatAlreadyExistError(msg) from None
+            # A client that doesn't know the description (it leaves it out)
+            # keeps the stored one; an explicit null clears it:
+            if "description" not in competition_format.model_fields_set:
+                competition_format.description = old_competition_format.description
             # Sort the race_configs:
             if isinstance(competition_format, IndividualSprintFormat):
                 competition_format.race_config_non_ranked.sort(

@@ -1589,3 +1589,48 @@ async def test_get_competition_format_returns_description(
     resp = client.get(f"/competition-formats/{stored['id']}")
     assert resp.status_code == HTTPStatus.OK
     assert resp.json()["description"] == "Til testløp."
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    "case",
+    [
+        ("omitted", "Lagret beskrivelse."),  # e.g. a client that doesn't know it
+        (None, None),  # cleared on purpose
+        ("Ny beskrivelse.", "Ny beskrivelse."),
+    ],
+)
+async def test_update_competition_format_description(
+    client: TestClient,
+    mocker: MockFixture,
+    token: MockFixture,
+    competition_format_interval_start: dict,
+    case: tuple[str | None, str | None],
+) -> None:
+    """A PUT without description keeps the stored one; null clears it."""
+    body_description, stored_after = case
+    competition_format_id = competition_format_interval_start["id"]
+    stored = {**competition_format_interval_start, "description": "Lagret beskrivelse."}
+    mocker.patch(
+        "app.adapters.competition_formats_adapter.CompetitionFormatsAdapter.get_competition_format_by_id",
+        return_value=TypeAdapter(CompetitionFormatUnion).validate_python(stored),
+    )
+    update = mocker.patch(
+        "app.adapters.competition_formats_adapter.CompetitionFormatsAdapter.update_competition_format",
+        return_value=competition_format_id,
+    )
+    request_body = deepcopy(competition_format_interval_start)
+    if body_description != "omitted":
+        request_body["description"] = body_description
+    headers = {
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {token}",
+    }
+
+    resp = client.put(
+        f"/competition-formats/{competition_format_id}",
+        headers=headers,
+        json=request_body,
+    )
+    assert resp.status_code == HTTPStatus.NO_CONTENT
+    assert update.call_args.args[1].description == stored_after
