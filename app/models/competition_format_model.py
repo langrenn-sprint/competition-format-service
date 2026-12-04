@@ -34,6 +34,8 @@ class CompetitionFormat(BaseModel, ABC):
     # The name tells formats of the same datatype apart, and must be unique.
     # Code branches on datatype, never on name:
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+    # Free text documenting the format, e.g. when to use it:
+    description: str | None = None
     start_procedure: str
     starting_order: str
     max_no_of_contestants_in_raceclass: Annotated[int, Field(gt=0)]

@@ -1538,3 +1538,54 @@ async def test_create_competition_format_empty_name(
     resp = client.post("/competition-formats", headers=headers, json=request_body)
     assert resp.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
     create.assert_not_called()
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize(
+    "description", ["Brukes når det er få deltakere.\nTo linjer.", None, "omitted"]
+)
+async def test_create_competition_format_with_description(
+    client: TestClient,
+    mocker: MockFixture,
+    token: MockFixture,
+    competition_format_interval_start: dict,
+    description: str | None,
+) -> None:
+    """A format may have a free-text description; it is optional."""
+    mocker.patch(
+        "app.adapters.competition_formats_adapter.CompetitionFormatsAdapter.get_competition_formats_by_name",
+        return_value=[],
+    )
+    create = mocker.patch(
+        "app.adapters.competition_formats_adapter.CompetitionFormatsAdapter.create_competition_format",
+        return_value=competition_format_interval_start["id"],
+    )
+    request_body = deepcopy(competition_format_interval_start)
+    if description != "omitted":
+        request_body["description"] = description
+    headers = {
+        "Content-Type": "application/json",
+        "Authorization": f"Bearer {token}",
+    }
+
+    resp = client.post("/competition-formats", headers=headers, json=request_body)
+    assert resp.status_code == HTTPStatus.CREATED
+    stored = create.call_args.args[0]
+    assert stored.description == (None if description == "omitted" else description)
+
+
+@pytest.mark.integration
+async def test_get_competition_format_returns_description(
+    client: TestClient,
+    mocker: MockFixture,
+    competition_format_interval_start: dict,
+) -> None:
+    """Should return the description with the format."""
+    stored = {**competition_format_interval_start, "description": "Til testløp."}
+    mocker.patch(
+        "app.adapters.competition_formats_adapter.CompetitionFormatsAdapter.get_competition_format_by_id",
+        return_value=TypeAdapter(CompetitionFormatUnion).validate_python(stored),
+    )
+    resp = client.get(f"/competition-formats/{stored['id']}")
+    assert resp.status_code == HTTPStatus.OK
+    assert resp.json()["description"] == "Til testløp."
