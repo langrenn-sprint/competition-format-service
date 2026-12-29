@@ -119,8 +119,17 @@ class CompetitionFormatsService:
             # keeps the stored one; an explicit null clears it:
             if "description" not in competition_format.model_fields_set:
                 competition_format.description = old_competition_format.description
-            # Sort the race_configs:
             if isinstance(competition_format, IndividualSprintFormat):
+                # Preserve the override when an older client omits it, as for description.
+                if (
+                    isinstance(old_competition_format, IndividualSprintFormat)
+                    and "time_between_heats_non_ranked"
+                    not in competition_format.model_fields_set
+                ):
+                    competition_format.time_between_heats_non_ranked = (
+                        old_competition_format.time_between_heats_non_ranked
+                    )
+                # Sort the race_configs:
                 competition_format.race_config_non_ranked.sort(
                     key=lambda k: (k.max_no_of_contestants,),
                     reverse=False,

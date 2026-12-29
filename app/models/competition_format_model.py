@@ -67,6 +67,15 @@ class IndividualSprintFormat(CompetitionFormat):
 
     time_between_rounds: Annotated[TimedeltaField, Field(gt=timedelta(0))]
     time_between_heats: Annotated[TimedeltaField, Field(gt=timedelta(0))]
+    # Only allow intervals that round-trip in the stored HH:MM:SS format.
+    time_between_heats_non_ranked: TimedeltaField | None = Field(
+        default=None,
+        gt=timedelta(0),
+        lt=timedelta(days=1),
+        multiple_of=1,  # seconds
+        exclude_if=lambda value: value is None,
+        description="Optional interval for non-ranked classes. Defaults to time_between_heats.",
+    )
     rounds_ranked_classes: list[str]
     rounds_non_ranked_classes: list[str]
     race_config_ranked: list[RaceConfig]

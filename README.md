@@ -40,6 +40,13 @@ In future versions:
   http://localhost:8080/competition-formats/<the_id>
 ```
 
+Individual sprint formats can specify `time_between_heats_non_ranked` for non-ranked
+classes in whole seconds from `"00:00:01"` to `"23:59:59"`. For example, set it to
+`"00:01:00"` to allow one minute between heats while
+keeping `time_between_heats` at `"00:02:30"` for ranked classes. Clients should use
+`time_between_heats` if the override is absent. On PUT, omitting the override
+preserves it and sending `null` clears it.
+
 Look to the [openAPI specification](./specification.yaml) for the details.
 
 ## Running the API locally

@@ -307,23 +307,29 @@ async def test_create_competition_format_interval_start(
 
 
 @pytest.mark.integration
+@pytest.mark.parametrize(
+    "non_ranked_interval", [None, "00:00:01", "00:01:00", "23:59:59"]
+)
 async def test_create_competition_format_individual_sprint(
     client: TestClient,
     mocker: MockFixture,
     token: MockFixture,
     competition_format_individual_sprint: dict,
+    non_ranked_interval: str | None,
 ) -> None:
     """Should return Created, location header."""
     mocker.patch(
         "app.adapters.competition_formats_adapter.CompetitionFormatsAdapter.get_competition_formats_by_name",
         return_value=[],
     )
-    mocker.patch(
+    create = mocker.patch(
         "app.adapters.competition_formats_adapter.CompetitionFormatsAdapter.create_competition_format",
         return_value=competition_format_individual_sprint["id"],
     )
 
-    request_body = competition_format_individual_sprint
+    request_body = competition_format_individual_sprint.copy()
+    if non_ranked_interval is not None:
+        request_body["time_between_heats_non_ranked"] = non_ranked_interval
 
     headers = {
         "Content-Type": "application/json",
@@ -336,6 +342,19 @@ async def test_create_competition_format_individual_sprint(
         f"/competition-formats/{competition_format_individual_sprint['id']}"
         in resp.headers["Location"]
     )
+    stored = create.call_args.args[0].model_dump()
+    assert stored["time_between_heats"] == request_body["time_between_heats"]
+    assert stored.get("time_between_heats_non_ranked") == non_ranked_interval
+
+    mocker.patch(
+        "app.adapters.competition_formats_adapter.CompetitionFormatsAdapter.get_competition_format_by_id",
+        return_value=TypeAdapter(CompetitionFormatUnion).validate_python(stored),
+    )
+    result = client.get(f"/competition-formats/{request_body['id']}")
+    assert result.status_code == HTTPStatus.OK
+    assert result.json().get("time_between_heats_non_ranked") == non_ranked_interval
+    if non_ranked_interval is None:
+        assert "time_between_heats_non_ranked" not in result.json()
 
 
 @pytest.mark.integration
@@ -561,25 +580,36 @@ async def test_update_competition_format_interval_start(
 
 
 @pytest.mark.integration
+@pytest.mark.parametrize(
+    "case",
+    [
+        ({}, "00:01:00"),
+        ({"time_between_heats_non_ranked": None}, None),
+        ({"time_between_heats_non_ranked": "00:00:45"}, "00:00:45"),
+    ],
+)
 async def test_update_competition_format_individual_sprint(
     client: TestClient,
     mocker: MockFixture,
     token: MockFixture,
     competition_format_individual_sprint: dict,
+    case: tuple[dict[str, str | None], str | None],
 ) -> None:
-    """Should return No Content."""
+    """A PUT may omit, clear or change the non-ranked heat interval."""
+    changes, expected = case
     competition_format_id = "290e70d5-0933-4af0-bb53-1d705ba7eb95"
     mocker.patch(
         "app.adapters.competition_formats_adapter.CompetitionFormatsAdapter.get_competition_format_by_id",
         return_value=TypeAdapter(CompetitionFormatUnion).validate_python(
             competition_format_individual_sprint
+            | {"time_between_heats_non_ranked": "00:01:00"}
         ),
     )
     mocker.patch(
         "app.adapters.competition_formats_adapter.CompetitionFormatsAdapter.get_competition_formats_by_name",
         return_value=[],
     )
-    mocker.patch(
+    update = mocker.patch(
         "app.adapters.competition_formats_adapter.CompetitionFormatsAdapter.update_competition_format",
         return_value=competition_format_individual_sprint["id"],
     )
@@ -592,6 +622,7 @@ async def test_update_competition_format_individual_sprint(
     request_body = deepcopy(competition_format_individual_sprint)
     request_body["id"] = competition_format_id
     request_body["name"] = new_name
+    request_body.update(changes)
 
     resp = client.put(
         f"/competition-formats/{competition_format_id}",
@@ -599,6 +630,9 @@ async def test_update_competition_format_individual_sprint(
         json=request_body,
     )
     assert resp.status_code == HTTPStatus.NO_CONTENT
+    stored = update.call_args.args[1].model_dump()
+    assert stored.get("time_between_heats_non_ranked") == expected
+    assert stored["time_between_heats"] == request_body["time_between_heats"]
 
 
 @pytest.mark.integration
@@ -1021,11 +1055,22 @@ async def test_create_competition_format_invalid_time_between_rounds(
 
 
 @pytest.mark.integration
+@pytest.mark.parametrize(
+    "invalid_interval",
+    [
+        {"time_between_heats": "00:00:00"},
+        {"time_between_heats_non_ranked": "00:00:00"},
+        {"time_between_heats_non_ranked": "-00:00:01"},
+        {"time_between_heats_non_ranked": "PT0.5S"},
+        {"time_between_heats_non_ranked": "P1D"},
+    ],
+)
 async def test_create_competition_format_invalid_time_between_heats(
     client: TestClient,
     mocker: MockFixture,
     token: MockFixture,
     competition_format_individual_sprint: dict,
+    invalid_interval: dict[str, str],
 ) -> None:
     """Should return 422 Unprocessable Entity."""
     mocker.patch(
@@ -1037,13 +1082,6 @@ async def test_create_competition_format_invalid_time_between_heats(
         return_value=competition_format_individual_sprint["id"],
     )
 
-    competition_format_with_invalid_time_between_heats = deepcopy(
-        competition_format_individual_sprint
-    )
-    competition_format_with_invalid_time_between_heats["time_between_heats"] = (
-        "00:00:00"
-    )
-
     headers = {
         "Content-Type": "application/json",
         "Authorization": f"Bearer {token}",
@@ -1052,7 +1090,7 @@ async def test_create_competition_format_invalid_time_between_heats(
     resp = client.post(
         "/competition-formats",
         headers=headers,
-        json=competition_format_with_invalid_time_between_heats,
+        json=competition_format_individual_sprint | invalid_interval,
     )
     assert resp.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
 
